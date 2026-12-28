@@ -44,6 +44,26 @@ services:
       - caddy_config:/config
       - caddy_logs:/var/log/caddy
 
+  # Dirección pública al azar, sin cuenta ni clave. Solo para pruebas.
+  #   docker compose --profile tunel up -d   ·   docker compose logs tunel
+  tunel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunel]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://caddy:80"]
+    depends_on: [caddy]
+
+  # Tu propio dominio, con el token de un túnel creado en el panel de Cloudflare
+  # (servicio: http://caddy:80). Se lee de TUNNEL_TOKEN.
+  #   docker compose --profile tunel-propio up -d
+  tunel-propio:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunel-propio]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [caddy]
+
 volumes:
   sites:
   data:

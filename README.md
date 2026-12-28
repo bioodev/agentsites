@@ -57,6 +57,46 @@ con la dirección pública. El comando solo acepta `http` hacia el propio equipo
 un proxy en Docker, parte de [`deploy/docker-compose.yml`](deploy/docker-compose.yml) y
 [`deploy/.env.example`](deploy/.env.example).
 
+## 🌎 Exponerlo con un túnel
+
+Un túnel le da una dirección pública sin abrir puertos ni configurar el router.
+
+**Dirección al azar, para mostrar algo un rato.** No pide cuenta ni clave:
+
+```bash
+docker compose --profile tunel up -d
+docker compose logs tunel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
+```
+
+Tu sitio queda en `<esa dirección>/<nombre>/`. Publica contra `http://localhost:8080`, como
+siempre. Al terminar:
+
+```bash
+docker compose --profile tunel down
+```
+
+Los [túneles rápidos](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) no
+garantizan disponibilidad, cambian de dirección cada vez y admiten hasta 200 peticiones a la vez.
+
+**Tu propio dominio** (no probado en este ejemplo). Crea el túnel en el panel de Cloudflare, con `http://caddy:80` como
+servicio, y entrega solo el **token de ese túnel**:
+
+```bash
+export TUNNEL_TOKEN=...          # no uses un token de la API con permiso sobre tu DNS
+export AGENTSITES_BASE_URL=https://sitios.tudominio.com
+docker compose --profile tunel-propio up -d
+```
+
+**Otros túneles** (Tunnelmole, ngrok, frp, zrok) pueden apuntar a `http://localhost:8080`. No se
+han probado.
+
+Antes de exponerlo:
+
+- Los sitios son **públicos**: una dirección al azar no es un secreto. Usa `agentsites privado` si hace falta.
+- La administración también queda accesible, protegida por el token.
+- El límite de intentos confía en la IP que informa Cloudflare; con otro túnel se puede falsear.
+- Si un agente levanta el servidor, **tiene la clave de administrador**. Úsalo así solo para algo desechable.
+
 ## 🔧 Configuración
 
 | Variable | Para qué | Por defecto |
@@ -107,6 +147,14 @@ contenedor.
 
 ![Accesos: el administrador puede todo, el agente publica sin administrar y el webhook solo redespliega su sitio](docs/img/accesos.png)
 
+## 🤖 Skill para agentes
+
+[`skill/SKILL.md`](skill/SKILL.md) le enseña a un agente a publicar, exponer y apagar el servicio.
+
+```bash
+mkdir -p ~/.claude/skills/agentsites && cp skill/SKILL.md ~/.claude/skills/agentsites/
+```
+
 ## 🔌 Endpoints
 
 El contrato completo está en [`internal/httpapi/openapi.yaml`](internal/httpapi/openapi.yaml). Con
@@ -140,6 +188,7 @@ cmd/        ← el servicio y un validador de compose
 internal/   ← API, acceso, publicación, Gitea y base de datos
 deploy/     ← Dockerfiles, Caddyfile y compose
 scripts/    ← comando agentsites y pruebas
+skill/      ← instrucciones para agentes
 docs/       ← diagramas (generados con Trama)
 ```
 
