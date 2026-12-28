@@ -1,0 +1,62 @@
+trama 1
+id: agentsites-accesos
+tipo: arquitectura
+titulo: Quién puede qué
+subtitulo: Los agentes publican sin administrar el servidor
+fuente: internal/auth/
+icono: account-group
+autor: bioodev
+fecha: dic 2026
+
+insignia: tokens revocables | license
+
+zona quien : LLEGA CON
+  icono: account-group
+  color: 1
+zona control : CONTROL
+  icono: package-variant-closed
+  color: 2
+zona puede : PUEDE
+  icono: tools
+  color: 3
+
+nodo admin [quien] Administrador
+  detalle: token maestro
+  icono: account-group
+nodo agente [quien] Agente
+  detalle: token propio
+  icono: robot-outline
+nodo gitea [quien] Gitea
+  detalle: firma HMAC
+  icono: console
+nodo api [control] API
+  detalle: 429 tras 10 fallos
+  icono: console
+nodo todo [puede] Administrar
+  detalle: tokens, borrar, claves
+  icono: tools
+nodo publicar [puede] Publicar
+  detalle: subir y volver atrás
+  icono: package-variant-closed
+nodo desplegar [puede] Redesplegar
+  detalle: solo su propio sitio
+  icono: monitor
+
+admin -> api
+  ruta: 1
+agente -> api
+  ruta: 2
+gitea -> api
+  ruta: 3
+api -> todo
+  ruta: 1
+api -> publicar
+  ruta: 2
+api -> desplegar
+  ruta: 3
+
+leyenda: 1 | Administrador: todo
+leyenda: 2 | Agente: solo sus sitios, si se limita
+leyenda: 3 | Webhook: redespliega su sitio
+cifra: 2 | niveles | tools
+limite: Sitios privados: mismo origen | alert-circle-outline

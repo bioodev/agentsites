@@ -1,0 +1,174 @@
+# Caddyfile de laboratorio: el de producción pero en :8080, sin dominio, sin TLS y
+# sin ACME. Lo que se prueba aquí es el enrutado por path, el symlink current y el
+# reparto entre la API y los sitios. El dominio y los certificados los prueba el
+# despliegue real.
+#
+# El bloque de la API y el de los sitios son COPIA LITERAL de los del Caddyfile de
+# producción, y solo cambian el puerto y el dominio. Si se cambia uno hay que
+# cambiar el otro: son la misma lógica y una divergencia haría que el laboratorio
+# dé verde y producción dé 404.
+
+:8080 {
+	# Origen permitido. El proxy delantero pone X-Real-Ip con la IP de quien se
+	# conecta a él; con AGENTSITES_ORIGEN_PERMITIDO (expresión regular) solo se
+	# atiende, por ejemplo, al túnel. Sin la cabecera la petición viene de dentro
+	# del stack. Se usa rewrite porque se evalúa antes que los handle.
+	@directo {
+		header X-Real-Ip *
+		not header_regexp X-Real-Ip "{$AGENTSITES_ORIGEN_PERMITIDO:.*}"
+	}
+	rewrite @directo /__directo
+	handle /__directo {
+		respond 403
+	}
+
+	# Archivos y carpetas ocultos: .git o .env de sitios ya publicados y los
+	# temporales de subida (.upload-*, .papelera). La excepción es .well-known
+	# dentro de un sitio (/<slug>/.well-known/). En la raíz del dominio no se sirve
+	# nada del disco (tampoco robots.txt): ver el último handle de los sitios.
+	@oculto {
+		path_regexp (^|/)\.
+		not path_regexp ^(/[a-z0-9][a-z0-9-]*)?/\.well-known(/[^./][^/]*)*/?$
+	}
+	handle @oculto {
+		respond 404
+	}
+
+	# --- la API ---
+
+	handle /api/* {
+		reverse_proxy agentsites-api:8080
+	}
+
+	handle /healthz {
+		reverse_proxy agentsites-api:8080
+	}
+
+	handle /docs* {
+		reverse_proxy agentsites-api:8080
+	}
+
+	handle /openapi.yaml {
+		reverse_proxy agentsites-api:8080
+	}
+
+	# La raíz "/" va a la API, que devuelve el nombre del servicio. Sin este bloque
+	# caería en handle_path (que le quita la barra inicial y la deja vacía) y el
+	# file_server daría 404.
+	handle / {
+		reverse_proxy agentsites-api:8080
+	}
+
+	# --- los sitios estáticos ---
+	#
+	# handle_path quita la barra inicial de la ruta: "/pagina1/sub.txt" entra aquí
+	# como "pagina1/sub.txt". Por eso el root es relativo y los matchers llevan "*/".
+	handle_path /* {
+		root * /srv/sites
+
+		# La raíz /<slug>/ (con barra) se sirve por el fallback del file_server,
+		# no por el handle @sitio, así que su Cache-Control se pone aquí.
+		@raiz path_regexp raiz ^/?[a-z0-9][a-z0-9-]*/$
+		header @raiz Cache-Control "no-cache, must-revalidate"
+
+		# Un sitio pedido SIN la barra final sirve su index, pero la URL del
+		# navegador se queda sin barra, y entonces las rutas relativas del sitio
+		# ("./app.js") se resuelven contra la RAÍZ del dominio: /app.js, que no
+		# existe. Medido en producción: 404 en app.css y app.js servido con
+		# Content-Type vacío, que el navegador bloquea por MIME no permitido.
+		# Se redirige a la forma con barra, que es la que hace que "./x" resuelva
+		# dentro del sitio. Sin esta regla el sitio solo funciona si el visitante
+		# teclea la barra a mano.
+		@sin_barra path_regexp sinbarra ^/([a-z0-9][a-z0-9-]*)$
+		redir @sin_barra /{re.sinbarra.1}/ 308
+
+		@sitio path_regexp sitio ^/([a-z0-9][a-z0-9-]*)(/.*)?$
+		handle @sitio {
+			rewrite * /{http.regexp.sitio.1}/current{http.regexp.sitio.2}
+
+			# El HTML nunca se cachea: es lo que cambia en cada deploy, y cachearlo
+			# haría que un visitante viera la versión anterior.
+			@html path_regexp html \.html$
+			header @html Cache-Control "no-cache, must-revalidate"
+
+			# Archivos de PWA que el navegador debe revalidar siempre: sw.js
+			# controla las actualizaciones offline y el manifest define nombre,
+			# íconos y start_url. Con max-age de horas una update queda oculta.
+			@sw path_regexp sw (^|/)(sw|service-worker)\.js$
+			header @sw Cache-Control "no-cache, must-revalidate"
+			@manifest path_regexp manifest \.webmanifest$
+			header @manifest Cache-Control "no-cache, must-revalidate"
+
+			# Sin regla immutable por extensión: los sitios subidos por upload no
+			# llevan hash en el nombre (app.js, style.css) y cachearlos un año
+			# dejaría pegada una versión vieja. Los assets con hash pueden usar su
+			# propia regla; por ahora el navegador los revalida y Cloudflare aplica
+			# su TTL por defecto.
+
+			# Sitio privado: la API dejó la marca .privado junto a v/. Solo en ese
+			# caso se le pregunta por la contraseña, así los sitios públicos no
+			# dependen de que la API esté arriba. Con la API caída, lo privado da
+			# 502: falla cerrado. La marca se busca con el mismo slug que se sirve,
+			# así que cubre todos sus archivos.
+			@privado file {
+				root /srv/sites
+				try_files /{http.regexp.sitio.1}/.privado
+			}
+			handle @privado {
+				# Se ponen antes de la consulta, para que vayan también en el 401 y
+				# el 429, y pisan las reglas de caché de arriba. Ni Cloudflare ni
+				# el navegador deben guardar nada.
+				header {
+					# ">" la fija al responder: la API manda la suya en el 401 y
+					# sin esto saldría repetida.
+					>Cache-Control "private, no-store"
+					X-Robots-Tag "noindex, nofollow"
+					Cross-Origin-Resource-Policy "same-origin"
+				}
+				forward_auth agentsites-api:8080 {
+					uri /_acceso/{http.regexp.sitio.1}
+				}
+				file_server {
+					index index.html
+					hide .agentsites
+				}
+			}
+
+			file_server {
+				index index.html
+				# .agentsites guarda los temporales de un deploy en curso: servirlos
+				# expondría un sitio a medio construir.
+				hide .agentsites
+			}
+		}
+
+		# Lo que no empieza por un slug no es de ningún sitio. No se sirve del
+		# disco: así no hay un camino a los archivos que se salte lo de arriba.
+		handle {
+			respond 404
+		}
+	}
+
+	# Red de seguridad: lo que no es un sitio va al backend, no a un 404 de
+	# archivos. Es también lo que hace que el servicio sirva a CUALQUIER host, no
+	# solo a sites.example.com (ver el selector `:80` de arriba).
+	handle {
+		reverse_proxy agentsites-api:8080
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Los sitios son contenido de terceros servidos desde tu dominio: sin esto
+		# cualquiera puede embeberlos en un iframe y hacer clickjacking sobre un
+		# sitio de confianza.
+		X-Frame-Options "SAMEORIGIN"
+		# El navegador usa siempre HTTPS. Sin includeSubDomains: otros subdominios
+		# no son de este servicio.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	encode gzip zstd
+
+}

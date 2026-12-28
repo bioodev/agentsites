@@ -1,0 +1,11 @@
+# Datos de una instalación local: no entran en la imagen y, una vez que los
+# contenedores los crean (con otro dueño), el usuario del host no puede leerlos y
+# el build fallaría con "permission denied".
+.git
+deploy/.env
+deploy/sites
+deploy/data
+deploy/caddy
+deploy/lab/sites
+deploy/lab/data
+deploy/lab/caddy

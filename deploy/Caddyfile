@@ -1,0 +1,240 @@
+# Caddyfile de AgentSites.
+#
+# ------------------------------------------------------------------------------
+# POR QUÉ HTTP Y NO HTTPS
+# ------------------------------------------------------------------------------
+# sites.example.com está detrás de Cloudflare (medido: resuelve a las mismas
+# IPs que gitea.example.com, que sí funciona, y devuelve 404 porque no hay origen).
+# Detrás de Cloudflare el TLS lo termina el proxy, no el servidor de origen: el
+# cliente ve el certificado de Cloudflare y Cloudflare habla HTTP plano con el
+# origen. Por eso este Caddy NO pide certificado y el site block lleva http://.
+#
+# Lo que pasa si se deja pidiendo certificado, medido con los logs:
+# Let's Encrypt resuelve sites.example.com a las IPs de Cloudflare, no a esta
+# máquina, así que el desafío http-01 recibe un 404 y el tls-alpn-01 un 403
+# ("Cannot negotiate ALPN protocol acme-tls/1"). Caddy se queda sin certificado y
+# redirige todo a https con un 308 que no lleva a ninguna parte.
+#
+# Si algún día se sirve SIN Cloudflare (IP pública, dominio directo), hay que quitar
+# el http:// del site block para que Caddy emita el certificado, y abrir el 443.
+#
+# ------------------------------------------------------------------------------
+# EL REPARTO
+# ------------------------------------------------------------------------------
+# Un dominio, dos servicios. Caddy evalúa los bloques en orden, y handle_path /*
+# matchea cualquier ruta, así que tiene que ir DESPUÉS de los de la API; si fuera
+# primero, /healthz y /docs caerían en el file_server de /srv/sites y darían 404.
+# Eso no es teórico: pasó en el laboratorio y por eso el orden está escrito aquí.
+#
+# ------------------------------------------------------------------------------
+# EL REWRITE DEL SYMLINK
+# ------------------------------------------------------------------------------
+# El deploy publica cada sitio en /srv/sites/<slug>/current, un symlink RELATIVO a
+# v/N. Con `root` + `file_server` a secas, Caddy devuelve 404 para todas las rutas
+# de sitio (medido). Hay que reescribir /<slug>/... a /<slug>/current/...
+#
+# La regex tiene DOS grupos a propósito: el 1 es el slug, el 2 el resto de la ruta
+# CON la barra inicial. Con un solo grupo, /slug/sub.txt se reescribe mal y da 404.
+# El slug se limita a [a-z0-9][a-z0-9-]*, el mismo alfabeto que valida el store,
+# así que ninguna ruta con ".." o "/" entra por aquí.
+#
+# ------------------------------------------------------------------------------
+# EL EMAIL
+# ------------------------------------------------------------------------------
+# Email de registro en ACME, que es para los avisos de caducidad del certificado.
+# Fijo a propósito, y no desde una variable de entorno. Medido con las tres formas
+# que parecían razonables, contra los tres estados posibles de la variable:
+#
+#   forma                              no definida  vacía  con valor
+#   email {$ACME_EMAIL:admin@…}            ✓          ✗        ✓
+#   email {$ACME_EMAIL}                     ✗          ✗        ✓
+#   email admin@example.com (fijo)         ✓          ✓        ✓
+#
+# No hay forma con variable que aguante los tres. El caso que falla es "definida y
+# vacía", que es exactamente lo que produce `${ACME_EMAIL:-}` en el compose, y el
+# síntoma es Caddy en bucle de reinicio con "wrong argument count or unexpected line
+# ending after 'email'": un argumento vacío no es sintaxis válida.
+{
+	email admin@example.com
+}
+
+# http:// y no https:// a propósito: el TLS lo termina Cloudflare (ver cabecera).
+#
+# El selector NO ata el bloque a un hostname, y eso es deliberado. Si fuera
+# `http://sites.example.com`, cualquier otro host -un Quick Tunnel de
+# Cloudflare, que da una URL aleatoria en cada arranque- no casaria en NINGUN
+# bloque y Caddy responderia status 0 con cuerpo vacio: un 200 aparente de
+# Cloudflare con 0 bytes, que se lee como "funciona" y no prueba nada (medido).
+# Un selector vacio significa "cualquier host", y la redireccion a https y el
+# certificado los pone el proxy de delante.
+:80 {
+	# Origen permitido. El proxy delantero pone X-Real-Ip con la IP de quien se
+	# conecta a él; con AGENTSITES_ORIGEN_PERMITIDO (expresión regular) solo se
+	# atiende, por ejemplo, al túnel. Sin la cabecera la petición viene de dentro
+	# del stack. Se usa rewrite porque se evalúa antes que los handle.
+	@directo {
+		header X-Real-Ip *
+		not header_regexp X-Real-Ip "{$AGENTSITES_ORIGEN_PERMITIDO:.*}"
+	}
+	rewrite @directo /__directo
+	handle /__directo {
+		respond 403
+	}
+
+	# Archivos y carpetas ocultos: .git o .env de sitios ya publicados y los
+	# temporales de subida (.upload-*, .papelera). La excepción es .well-known
+	# dentro de un sitio (/<slug>/.well-known/). En la raíz del dominio no se sirve
+	# nada del disco (tampoco robots.txt): ver el último handle de los sitios.
+	@oculto {
+		path_regexp (^|/)\.
+		not path_regexp ^(/[a-z0-9][a-z0-9-]*)?/\.well-known(/[^./][^/]*)*/?$
+	}
+	handle @oculto {
+		respond 404
+	}
+
+	# --- la API ---
+
+	handle /api/* {
+		reverse_proxy agentsites-api:8080
+	}
+
+	handle /healthz {
+		reverse_proxy agentsites-api:8080
+	}
+
+	handle /docs* {
+		reverse_proxy agentsites-api:8080
+	}
+
+	handle /openapi.yaml {
+		reverse_proxy agentsites-api:8080
+	}
+
+	# La raíz "/" va a la API, que devuelve el nombre del servicio. Sin este bloque
+	# caería en handle_path (que le quita la barra inicial y la deja vacía) y el
+	# file_server daría 404.
+	handle / {
+		reverse_proxy agentsites-api:8080
+	}
+
+	# --- los sitios estáticos ---
+	#
+	# handle_path quita la barra inicial de la ruta: "/pagina1/sub.txt" entra aquí
+	# como "pagina1/sub.txt". Por eso el root es relativo y los matchers llevan "*/".
+	handle_path /* {
+		root * /srv/sites
+
+		# La raíz /<slug>/ (con barra) se sirve por el fallback del file_server,
+		# no por el handle @sitio, así que su Cache-Control se pone aquí.
+		@raiz path_regexp raiz ^/?[a-z0-9][a-z0-9-]*/$
+		header @raiz Cache-Control "no-cache, must-revalidate"
+
+		# Un sitio pedido SIN la barra final sirve su index, pero la URL del
+		# navegador se queda sin barra, y entonces las rutas relativas del sitio
+		# ("./app.js") se resuelven contra la RAÍZ del dominio: /app.js, que no
+		# existe. Medido en producción: 404 en app.css y app.js servido con
+		# Content-Type vacío, que el navegador bloquea por MIME no permitido.
+		# Se redirige a la forma con barra, que es la que hace que "./x" resuelva
+		# dentro del sitio. Sin esta regla el sitio solo funciona si el visitante
+		# teclea la barra a mano.
+		@sin_barra path_regexp sinbarra ^/([a-z0-9][a-z0-9-]*)$
+		redir @sin_barra /{re.sinbarra.1}/ 308
+
+		@sitio path_regexp sitio ^/([a-z0-9][a-z0-9-]*)(/.*)?$
+		handle @sitio {
+			rewrite * /{http.regexp.sitio.1}/current{http.regexp.sitio.2}
+
+			# El HTML nunca se cachea: es lo que cambia en cada deploy, y cachearlo
+			# haría que un visitante viera la versión anterior.
+			@html path_regexp html \.html$
+			header @html Cache-Control "no-cache, must-revalidate"
+
+			# Archivos de PWA que el navegador debe revalidar siempre: sw.js
+			# controla las actualizaciones offline y el manifest define nombre,
+			# íconos y start_url. Con max-age de horas una update queda oculta.
+			@sw path_regexp sw (^|/)(sw|service-worker)\.js$
+			header @sw Cache-Control "no-cache, must-revalidate"
+			@manifest path_regexp manifest \.webmanifest$
+			header @manifest Cache-Control "no-cache, must-revalidate"
+
+			# Sin regla immutable por extensión: los sitios subidos por upload no
+			# llevan hash en el nombre (app.js, style.css) y cachearlos un año
+			# dejaría pegada una versión vieja. Los assets con hash pueden usar su
+			# propia regla; por ahora el navegador los revalida y Cloudflare aplica
+			# su TTL por defecto.
+
+			# Sitio privado: la API dejó la marca .privado junto a v/. Solo en ese
+			# caso se le pregunta por la contraseña, así los sitios públicos no
+			# dependen de que la API esté arriba. Con la API caída, lo privado da
+			# 502: falla cerrado. La marca se busca con el mismo slug que se sirve,
+			# así que cubre todos sus archivos.
+			@privado file {
+				root /srv/sites
+				try_files /{http.regexp.sitio.1}/.privado
+			}
+			handle @privado {
+				# Se ponen antes de la consulta, para que vayan también en el 401 y
+				# el 429, y pisan las reglas de caché de arriba. Ni Cloudflare ni
+				# el navegador deben guardar nada.
+				header {
+					# ">" la fija al responder: la API manda la suya en el 401 y
+					# sin esto saldría repetida.
+					>Cache-Control "private, no-store"
+					X-Robots-Tag "noindex, nofollow"
+					Cross-Origin-Resource-Policy "same-origin"
+				}
+				forward_auth agentsites-api:8080 {
+					uri /_acceso/{http.regexp.sitio.1}
+				}
+				file_server {
+					index index.html
+					hide .agentsites
+				}
+			}
+
+			file_server {
+				index index.html
+				# .agentsites guarda los temporales de un deploy en curso: servirlos
+				# expondría un sitio a medio construir.
+				hide .agentsites
+			}
+		}
+
+		# Lo que no empieza por un slug no es de ningún sitio. No se sirve del
+		# disco: así no hay un camino a los archivos que se salte lo de arriba.
+		handle {
+			respond 404
+		}
+	}
+
+	# Red de seguridad: lo que no es un sitio va al backend, no a un 404 de
+	# archivos. Es también lo que hace que el servicio sirva a CUALQUIER host, no
+	# solo a sites.example.com (ver el selector `:80` de arriba).
+	handle {
+		reverse_proxy agentsites-api:8080
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Los sitios son contenido de terceros servidos desde tu dominio: sin esto
+		# cualquiera puede embeberlos en un iframe y hacer clickjacking sobre un
+		# sitio de confianza.
+		X-Frame-Options "SAMEORIGIN"
+		# El navegador usa siempre HTTPS. Sin includeSubDomains: otros subdominios
+		# no son de este servicio.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	encode gzip zstd
+
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+		format json
+	}
+}

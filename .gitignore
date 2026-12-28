@@ -1,0 +1,23 @@
+# binarios
+/agentsites
+/agentsites-cli
+*.test
+/dist/
+
+# datos y secretos
+/sites/
+*.db
+*.db-wal
+*.db-shm
+.env
+*.key
+*.crt
+
+# laboratorio
+/deploy/lab/sites/
+/deploy/lab/data/
+/deploy/lab/caddy/
+/deploy/sites/
+/deploy/data/
+/deploy/caddy/
+__pycache__/

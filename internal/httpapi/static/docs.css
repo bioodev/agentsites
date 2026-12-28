@@ -1,0 +1,151 @@
+/* Documentación de la API en HTML plano: sin JavaScript, sin CDN, sin nada que
+   pueda dejar la página en blanco. Un solo fichero, servido desde el propio
+   binario. */
+
+:root {
+  --fondo: #fbfbfa;
+  --papel: #ffffff;
+  --tinta: #1c1b19;
+  --tenue: #6b6862;
+  --linea: #e2e0dc;
+  --codigo: #f4f2ef;
+  --acento: #2f6f4f;
+  --get: #2f6f4f;
+  --post: #2b5fa8;
+  --put: #8a5a1e;
+  --patch: #8a5a1e;
+  --delete: #a83232;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #16171a;
+    --papel: #1d1f23;
+    --tinta: #e8e6e3;
+    --tenue: #9b978f;
+    --linea: #2e3136;
+    --codigo: #24272c;
+    --acento: #6fbf95;
+    --get: #6fbf95;
+    --post: #7aa9e6;
+    --put: #d9a45e;
+    --patch: #d9a45e;
+    --delete: #e08585;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0 1.25rem 4rem;
+  background: var(--fondo);
+  color: var(--tinta);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Helvetica Neue", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+.cabecera, main, footer { max-width: 62rem; margin: 0 auto; }
+
+.cabecera { padding: 2.5rem 0 1.5rem; border-bottom: 1px solid var(--linea); }
+
+h1 {
+  margin: 0 0 .35rem;
+  font-size: 1.9rem;
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+
+h2 {
+  margin: 2.75rem 0 .75rem;
+  font-size: 1.3rem;
+  font-weight: 650;
+  padding-bottom: .4rem;
+  border-bottom: 1px solid var(--linea);
+}
+
+h3 { margin: 2rem 0 .5rem; font-size: 1.05rem; font-weight: 650; }
+h4 { margin: 1.25rem 0 .4rem; font-size: .92rem; font-weight: 650; color: var(--tenue); }
+
+p { margin: .5rem 0; }
+.sub { color: var(--tenue); font-size: .93rem; }
+.nota { font-size: .88rem; }
+
+code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: .88em;
+  background: var(--codigo);
+  padding: .1em .35em;
+  border-radius: 4px;
+  word-break: break-word;
+}
+
+a { color: var(--acento); }
+
+.enlaces { margin-top: 1.1rem; display: flex; flex-wrap: wrap; gap: 1.1rem; }
+.enlaces a { font-size: .93rem; }
+
+.aviso {
+  padding: 1rem; background: var(--codigo); border-radius: 8px; color: var(--tenue);
+}
+
+/* Tabla de operaciones: la vista principal de la página. */
+table { width: 100%; border-collapse: collapse; margin: .75rem 0 1rem; }
+
+.ops th, .campos th {
+  text-align: left; font-size: .78rem; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--tenue); font-weight: 600;
+  padding: .45rem .6rem; border-bottom: 1px solid var(--linea);
+}
+
+.ops td, .campos td {
+  padding: .5rem .6rem; border-bottom: 1px solid var(--linea);
+  vertical-align: top; font-size: .93rem;
+}
+
+.campos td { font-size: .9rem; }
+.campos td:first-child code { background: transparent; padding: 0; }
+
+/* El método, con su color. Es lo primero que se lee de una fila. */
+.m {
+  display: inline-block; min-width: 3.6rem; text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .74rem; font-weight: 700; letter-spacing: .03em;
+  padding: .12rem .4rem; border-radius: 4px; color: #fff;
+}
+.m-get { background: var(--get); }
+.m-post { background: var(--post); }
+.m-put, .m-patch { background: var(--put); }
+.m-delete { background: var(--delete); }
+
+/* Cada operación, plegada. Sin JS, <details> es lo que hay. */
+.op {
+  margin: .5rem 0; border: 1px solid var(--linea); border-radius: 8px;
+  background: var(--papel); overflow: hidden;
+}
+
+.op > summary {
+  cursor: pointer; padding: .65rem .85rem; font-size: .95rem;
+  list-style: none; display: flex; align-items: center; gap: .55rem;
+}
+.op > summary::-webkit-details-marker { display: none; }
+.op > summary::before { content: "▸"; color: var(--tenue); font-size: .8rem; }
+.op[open] > summary::before { content: "▾"; }
+.op[open] > summary { border-bottom: 1px solid var(--linea); }
+
+.op > *:not(summary) { margin-left: .85rem; margin-right: .85rem; }
+.op > *:last-child { margin-bottom: .85rem; }
+
+pre {
+  background: var(--codigo); padding: .8rem .9rem; border-radius: 6px;
+  overflow-x: auto; font-size: .85rem; line-height: 1.5;
+}
+pre code { background: transparent; padding: 0; font-size: .85rem; }
+
+.curl { border-left: 3px solid var(--acento); }
+
+footer {
+  margin-top: 3.5rem; padding-top: 1.25rem; border-top: 1px solid var(--linea);
+  color: var(--tenue); font-size: .88rem;
+}

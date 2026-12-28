@@ -1,0 +1,22 @@
+# Imagen de Caddy con su Caddyfile DENTRO.
+#
+# Por qué no montar el Caddyfile como bind: Dokploy copia el compose a su
+# directorio de trabajo, así que una ruta relativa al repo puede no existir en el
+# host del contenedor. Y un bind de UN fichero no se recarga si la herramienta que
+# lo escribió creó un inodo nuevo. Con el Caddyfile horneado, la config viaja con la
+# imagen y el servicio no depende de rutas del host.
+# Versión exacta: la etiqueta 2.11 cambia sola y el filtro de sitios privados
+# depende de cómo se comporta Caddy. Al subirla, correr scripts/probar-compose.sh.
+FROM caddy:2.11.9-alpine
+RUN apk add --no-cache su-exec \
+ && mkdir -p /var/log/caddy
+COPY deploy/entrada.sh /usr/local/bin/entrada.sh
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+
+# Caddy corre sin root (uid 10001, el mismo de la API). /srv/sites no va en la
+# lista: se monta de solo lectura y lo mantiene la API.
+ENV VOLUMENES="/data /config /var/log/caddy"
+
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/entrada.sh"]
+# Declarar ENTRYPOINT descarta el CMD heredado de la imagen base.
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

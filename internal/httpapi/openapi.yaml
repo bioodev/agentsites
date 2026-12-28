@@ -1,0 +1,958 @@
+openapi: 3.0.3
+
+info:
+  title: AgentSites
+  description: |
+    Despliegue de sitios estáticos desde Gitea, en `sites.example.com/<slug>/`.
+
+    **Autenticación.** Todos los endpoints piden `Authorization: Bearer <token>`,
+    salvo tres excepciones:
+
+    | Endpoint | Por qué no pide token |
+    |---|---|
+    | `GET /healthz` | Lo consulta el orquestador y los monitores; no puede llevar un secreto. |
+    | `GET /` | Texto plano con el nombre del servicio. No revela estado de sitios. |
+    | `POST /api/v1/sites/{slug}/webhook` | Se autentica con HMAC-SHA256 del cuerpo (`X-Gitea-Signature`), un mecanismo distinto. |
+
+    **Deploys asíncronos.** `POST /deploy` devuelve `202` con un `deployment_id`.
+    El deploy corre en segundo plano: se consulta con `GET /api/v1/deployments/{id}`
+    hasta que el estado deje de ser `running`.
+
+    **Un deploy en curso bloquea al siguiente.** Un `POST /deploy` con otro en marcha
+    devuelve `409` con el `deployment_id` del que está corriendo, para poder seguirlo.
+
+    **Sitios privados.** El administrador puede poner una contraseña por sitio
+    (`PUT /api/v1/sites/{slug}/password`). El visitante la escribe en el diálogo del
+    navegador (autenticación Basic; el usuario da igual). Protege frente a quien no
+    la tiene, **no** frente a otro sitio publicado en el mismo dominio.
+
+    **Qué no se publica.** Archivos ocultos (salvo `.well-known`), symlinks y la
+    lista de exclusión (claves privadas, `node_modules`, `CLAUDE.md`, `AGENTS.md`;
+    ver `AGENTSITES_DENY`). Lo omitido y los posibles secretos salen como `warn` en el
+    log del deploy.
+
+    **Errores.** Siempre con la misma forma:
+    `{"error": {"code": "...", "message": "..."}}`. El `code` es estable y es lo que
+    un cliente (o el MCP) debe mirar; el `message` es para humanos y puede cambiar.
+  version: "1.0.0"
+  license:
+    name: MIT
+
+servers:
+  - url: https://sites.example.com
+    description: Producción
+  - url: http://localhost:8080
+    description: Local
+
+tags:
+  - name: sitios
+    description: Alta, consulta y borrado de sitios
+  - name: deploy
+    description: Despliegue, historial y rollback
+  - name: upload
+    description: Publicación de un zip subido a mano
+  - name: webhook
+    description: Gatillo de redespliegue desde Gitea
+  - name: tokens
+    description: Tokens de agente
+  - name: sistema
+    description: Salud y documentación
+
+paths:
+  /healthz:
+    get:
+      tags: [sistema]
+      summary: Estado del servicio
+      description: |
+        Comprueba también la base de datos. Responde `503` con `"status":"degraded"`
+        si la base no responde: un servicio que dice `ok` pero no puede escribir es
+        peor que uno que cae, porque el orquestador no lo reiniciaría.
+      security: []
+      responses:
+        "200":
+          description: El servicio y la base responden.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: ok}
+                  base: {type: string, example: "https://sites.example.com"}
+                  warning:
+                    type: string
+                    description: Solo si algún sitio privado no se pudo proteger al arrancar.
+        "503":
+          description: La base no responde.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+
+  /:
+    get:
+      tags: [sistema]
+      summary: Nombre del servicio
+      security: []
+      responses:
+        "200":
+          description: Texto plano con el nombre.
+          content:
+            text/plain:
+              schema: {type: string, example: "agentsites\n"}
+
+  /openapi.yaml:
+    get:
+      tags: [sistema]
+      summary: Este documento
+      security: []
+      responses:
+        "200":
+          description: El contrato OpenAPI.
+          content:
+            application/yaml:
+              schema: {type: string}
+
+  /docs:
+    get:
+      tags: [sistema]
+      summary: Documentación de la API
+      description: |
+        Referencia en HTML generada desde este documento, sin JavaScript. Solo con
+        `AGENTSITES_DOCS=true`. Se sirve desde el propio binario, sin CDN.
+      security: []
+      responses:
+        "200":
+          description: La página de documentación.
+          content:
+            text/html:
+              schema: {type: string}
+
+  /docs/static/{file}:
+    get:
+      tags: [sistema]
+      summary: Hoja de estilos de la documentación
+      description: |
+        `docs.css`, embebido en el binario.
+      security: []
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: El asset.
+          content:
+            text/css:
+              schema: {type: string}
+        "404": {description: El asset no existe.}
+
+  /api/v1/sites:
+    get:
+      tags: [sitios]
+      summary: Lista los sitios
+      description: |
+        Incluye la versión publicada ahora mismo y el estado del último deploy.
+        `current_version` se lee del symlink del disco, no de la base: la base puede
+        tener una versión registrada que la rotación ya borró del disco.
+      responses:
+        "200":
+          description: Lista de sitios.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites]
+                properties:
+                  sites:
+                    type: array
+                    items: {$ref: "#/components/schemas/Site"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+    post:
+      tags: [sitios]
+      summary: Crea un sitio
+      description: |
+        No despliega: solo registra el sitio. Para publicar hay que llamar a
+        `POST /api/v1/sites/{slug}/deploy`.
+
+        La respuesta incluye el secreto del webhook, **devuelto una sola vez**. Si se
+        pierde, hay que rotarlo en la base y reconfigurar el hook en Gitea.
+      x-limites: |
+        Los sitios gitea los crea solo el administrador. max_versions hasta 20. Los
+        nombres api, healthz y docs* están reservados y subdir no admite carpetas ocultas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewSite"}
+            examples:
+              gitea:
+                summary: Sitio desde Gitea
+                value:
+                  slug: pagina1
+                  source_url: https://gitea.example.com/OWNER/REPO.git
+                  branch: main
+                  subdir: dist
+      responses:
+        "201":
+          description: Sitio creado, con el secreto del webhook.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  site: {$ref: "#/components/schemas/Site"}
+                  webhook: {$ref: "#/components/schemas/Webhook"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "409": {$ref: "#/components/responses/SlugTaken"}
+
+  /api/v1/sites/{slug}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [sitios]
+      summary: Detalle de un sitio
+      description: |
+        Las versiones incluyen `en_disco`: una versión puede estar en el historial y
+        haber sido borrada del disco por la rotación (`max_versions`).
+      responses:
+        "200":
+          description: El sitio.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  site: {$ref: "#/components/schemas/Site"}
+                  versions:
+                    type: array
+                    items: {$ref: "#/components/schemas/Version"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+    delete:
+      tags: [sitios]
+      summary: Borra un sitio
+      description: |
+        Borra el directorio del sitio (versiones, temporales y el symlink) y su fila
+        en la base.
+
+        **El historial de deploys sobrevive.** Los deploys quedan con `site_id` nulo y
+        su `slug` desnormalizado, para poder leer qué pasó. Los sitios de la papelera
+        se borran después de apartarlos del alcance del visitante, con un `rename`
+        previo: un fallo a mitad no dejaría el sitio sin `current`.
+      responses:
+        "204": {description: Borrado. Sin cuerpo.}
+        "409": {description: Hay un deploy en curso; se borra cuando termine.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+
+  /api/v1/sites/{slug}/password:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    put:
+      tags: [sitios]
+      summary: Pone o cambia la contraseña del sitio
+      description: |
+        Solo administrador. De 12 a 72 bytes; se guarda su hash bcrypt. Desde ese
+        momento todos los archivos del sitio la piden, con `Cache-Control: private,
+        no-store` y `X-Robots-Tag: noindex`. Si el sitio era público, hay que purgar
+        la caché de Cloudflare.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string, minLength: 12}
+      responses:
+        "204": {description: Protegido. Sin cuerpo.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+    delete:
+      tags: [sitios]
+      summary: Quita la contraseña del sitio
+      description: Solo administrador. El sitio vuelve a ser público.
+      responses:
+        "204": {description: Sin contraseña.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+
+  /_acceso/{slug}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [sitios]
+      summary: Consulta de Caddy sobre un sitio privado
+      description: |
+        **Interna**: la usa Caddy (`forward_auth`) y no se publica hacia fuera. No
+        pide token; comprueba la contraseña del sitio (Basic). Tras 10 fallos por
+        minuto desde una IP, o 60 sobre un sitio, responde 429 sin verificar.
+      security: []
+      responses:
+        "204": {description: Contraseña correcta.}
+        "401": {description: Falta la contraseña o no es correcta. Lleva `WWW-Authenticate`.}
+        "403": {description: El sitio no existe o no tiene contraseña guardada.}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+
+  /api/v1/sites/{slug}/deploy:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [deploy]
+      summary: Despliega HEAD de la rama
+      description: |
+        Clona el repositorio, recorta al `subdir` del sitio, valida que haya un
+        `index.html` y publica con swap atómico.
+
+        **Asíncrono.** Devuelve `202` en cuanto el deploy está en marcha; el trabajo
+        continúa en segundo plano aunque el cliente se vaya. La cabecera `Location`
+        apunta al deploy.
+
+        **409 si ya hay uno en curso**, con el `deployment_id` del que corre.
+      responses:
+        "202":
+          description: Deploy lanzado.
+          headers:
+            Location:
+              description: Ruta del deploy, para seguirlo.
+              schema: {type: string, example: "/api/v1/deployments/42"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Kickoff"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+        "409":
+          description: Ya hay un deploy en curso para este sitio.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Error"
+                  - type: object
+                    properties:
+                      deployment_id:
+                        type: integer
+                        description: El deploy que está corriendo ahora.
+        "503":
+          description: El servicio no tiene token de Gitea configurado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /api/v1/sites/{slug}/upload:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [upload]
+      summary: Publica un zip subido
+      description: |
+        Recibe un `multipart/form-data` con el campo `file` (un `.zip`) y lo
+        publica como versión nueva del sitio, con el mismo swap atómico que el
+        deploy desde Gitea.
+
+        **Síncrono.** A diferencia de `POST /deploy`, que devuelve `202` y se sigue
+        con poll, aquí el cliente ya está enviando el cuerpo: la respuesta llega
+        cuando el sitio está publicado, con la versión creada. El deploy queda
+        igualmente registrado (trigger `upload`) y se puede leer su log.
+
+        **Validación de seguridad.** Antes de escribir nada se acotan el tamaño de
+        la subida y la cuota del sitio, y cada entrada del zip se comprueba: no se
+        admiten rutas con `..` o absolutas (zip-slip), ni symlinks, ni barras
+        invertidas. El zip debe contener un `index.html` en la **raíz**.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: El archivo `.zip` a publicar.
+      responses:
+        "201":
+          description: Zip publicado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  site: {type: object, properties: {slug: {type: string}}}
+                  version: {type: integer, example: 1}
+                  size_bytes: {type: integer, format: int64}
+                  file_count: {type: integer}
+                  deployment_id: {type: integer, format: int64}
+                  omitted:
+                    type: array
+                    items: {type: string}
+                    description: Rutas que la lista de exclusión no dejó publicar.
+                  warnings:
+                    type: array
+                    items: {type: string}
+                    description: Archivos publicados que parecen contener secretos (sin el valor).
+        "400":
+          description: |
+            Zip inválido o peligroso: una entrada escapa del destino, un symlink,
+            no es un zip, o no tiene `index.html` en la raíz.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+        "409":
+          description: Ya hay un deploy en curso para este sitio.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Error"
+                  - type: object
+                    properties:
+                      deployment_id:
+                        type: integer
+                        description: El deploy que está corriendo ahora.
+        "413":
+          description: |
+            El zip supera el límite de subida (`AGENTSITES_MAX_UPLOAD_MB`) o la cuota
+            del sitio una vez extraído (`AGENTSITES_MAX_SITE_MB`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /api/v1/sites/{slug}/deployments:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [deploy]
+      summary: Historial de deploys del sitio
+      description: Del más reciente al más antiguo. Funciona aunque el sitio ya no exista.
+      responses:
+        "200":
+          description: Historial.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deployments:
+                    type: array
+                    items: {$ref: "#/components/schemas/Deployment"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/v1/sites/{slug}/rollback:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [deploy]
+      summary: Vuelve a una versión anterior
+      description: |
+        Cambia el symlink `current` sin crear una versión nueva y sin tocar el
+        historial: la numeración sigue hacia delante.
+
+        Solo funciona con una versión **que exista en disco**. Una versión del
+        historial que la rotación ya borrado da `404`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 1, example: 3}
+      responses:
+        "200":
+          description: Rollback hecho.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  site: {type: object, properties: {slug: {type: string}}}
+                  current_version: {type: integer}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "409": {description: Hay un deploy en curso para este sitio.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404":
+          description: El sitio no existe, o esa versión no está en disco.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /api/v1/sites/{slug}/versions:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [deploy]
+      summary: Versiones publicadas
+      description: |
+        De la más reciente a la más antigua. `en_disco` dice si el directorio existe;
+        `es_actual` marca la que está sirviendo `current`.
+      responses:
+        "200":
+          description: Versiones.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versions:
+                    type: array
+                    items: {$ref: "#/components/schemas/Version"}
+                  current: {type: integer, description: Versión en servicio}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+
+  /api/v1/sites/{slug}/webhook:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [webhook]
+      summary: Webhook de Gitea
+      description: |
+        **No pide token Bearer.** Se autentica con `X-Gitea-Signature`: el
+        HMAC-SHA256 del cuerpo crudo, en hex. El secreto es el que devolvió
+        `POST /api/v1/sites` al crearlo.
+
+        Se verifica la firma **antes** de mirar nada del contenido.
+
+        Respuestas y por qué:
+
+        | Situación | Código |
+        |---|---|
+        | Firma inválida, sin secreto o sitio inexistente | `401` |
+        | El evento no es un push | `200` ignorado |
+        | El push es de otro repo, de un tag, o de otra rama | `200` ignorado |
+        | El push es el mismo commit del último deploy | `200` ignorado (defensa anti-replay) |
+        | Deploy lanzado | `202` |
+        | Payload que no es un push válido | `400` |
+        | Sin token de Gitea en el servicio | `503` |
+
+        Los "ignorados" devuelven `200` a propósito: un `4xx` hace que Gitea marque la
+        entrega como fallida y desactive el hook tras varios fallos. La razón va en la
+        cabecera `X-AgentSites-Ignored`.
+
+        **Sobre el replay:** la firma HMAC prueba que alguien con el secreto firmó
+        esos bytes, pero no que sean recientes; un payload capturado se puede reenviar.
+        La defensa es el `after`: si es igual al del último deploy exitoso, se ignora.
+      parameters:
+        - name: X-Gitea-Signature
+          in: header
+          required: true
+          description: HMAC-SHA256 del cuerpo, en hex, sin prefijo.
+          schema: {type: string}
+        - name: X-Gitea-Event
+          in: header
+          required: true
+          description: Solo `push` dispara un deploy; el resto se ignora con 200.
+          schema: {type: string, example: push}
+        - name: X-Gitea-Delivery
+          in: header
+          required: false
+          description: Identificador único de la entrega, para trazar.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, description: "PushPayload de Gitea."}
+      responses:
+        "200": {description: Ignorado. No es un push, o no aplica a este sitio.}
+        "202":
+          description: Deploy lanzado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: queued}
+                  deployment_id: {type: integer}
+                  commit: {type: string, description: SHA del push}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+        "503": {description: Sin token de Gitea configurado en el servicio.}
+
+  /api/v1/sites/{slug}/webhook-secret:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [webhook]
+      summary: Cambia el secreto del webhook
+      description: Solo administrador. El secreto anterior deja de valer al instante; hay que copiar el nuevo en Gitea.
+      responses:
+        "200":
+          description: El secreto nuevo. No se vuelve a mostrar.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhook:
+                    type: object
+                    properties:
+                      url: {type: string}
+                      secret: {type: string}
+                      nota: {type: string}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/SiteNotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+
+  /api/v1/tokens:
+    get:
+      tags: [tokens]
+      summary: Lista los tokens de agente
+      description: Solo administrador. No devuelve el token ni su hash.
+      responses:
+        "200":
+          description: Los tokens, incluidos los revocados.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        created_at: {type: string, format: date-time}
+                        revoked_at: {type: string, format: date-time, nullable: true}
+                        expires_at: {type: string, format: date-time, nullable: true}
+                        sites: {type: array, items: {type: string}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+    post:
+      tags: [tokens]
+      summary: Crea un token de agente
+      description: |
+        Solo administrador. El token se devuelve una sola vez. Puede caducar y
+        limitarse a una lista de sitios. Un campo desconocido es un 400, para que un
+        error de escritura no produzca un token sin límites. Los nombres `admin` y
+        `webhook` están reservados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, pattern: "^[a-z0-9][a-z0-9-]{0,39}$"}
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: Fecha futura. Sin ella, el token no caduca.
+                sites:
+                  type: array
+                  maxItems: 100
+                  items: {type: string}
+                  description: Slugs permitidos, existan o no todavía. Vacío = todos.
+              additionalProperties: false
+      responses:
+        "201":
+          description: El token nuevo.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name: {type: string}
+                  token: {type: string}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {description: Ya hay un token activo con ese nombre.}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+
+  /api/v1/tokens/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: {type: string}
+    delete:
+      tags: [tokens]
+      summary: Revoca un token de agente
+      description: Solo administrador.
+      responses:
+        "204": {description: Revocado.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: No hay un token activo con ese nombre.}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+
+  /api/v1/deployments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [deploy]
+      summary: Estado de un deploy
+      description: |
+        Es lo que se consulta en bucle tras un `202`. Cuando `status` deja de ser
+        `running`, el deploy terminó.
+      responses:
+        "200":
+          description: El deploy.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deployment: {$ref: "#/components/schemas/Deployment"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/DeploymentNotFound"}
+
+  /api/v1/deployments/{id}/logs:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      tags: [deploy]
+      summary: Log de un deploy
+      description: |
+        **Texto plano, no JSON.** La imagen final es `scratch`: no tiene `cat`, ni
+        `less`, ni shell, así que un `docker exec` no puede leer el log de un deploy.
+        Con texto plano, `curl` lo muestra y una CLI lo imprime sin parsear.
+      responses:
+        "200":
+          description: El log.
+          content:
+            text/plain:
+              schema: {type: string}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/DeploymentNotFound"}
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        El token de `AGENTSITES_API_TOKEN` (administrador) o un token de agente. El de
+        agente recibe 403 al borrar sitios, rotar secretos, gestionar contraseñas y
+        tokens, y fuera de sus sitios si está limitado. Tras 10
+        intentos fallidos en un minuto desde una IP, los siguientes reciben 429.
+
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      description: |
+        Nombre del sitio: minúsculas, dígitos y guiones, entre 1 y 63 caracteres.
+        No puede contener barras ni `..`.
+      schema: {type: string, pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"}
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+
+  responses:
+    Forbidden:
+      description: El token de agente no puede hacer esta operación o no tiene ese sitio.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    TooManyRequests:
+      description: Demasiados intentos fallidos desde esta IP. Ver `Retry-After`.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Unauthorized:
+      description: Falta el token, o no es el correcto.
+      headers:
+        WWW-Authenticate:
+          schema: {type: string, example: 'Bearer realm="agentsites"'}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error: {code: unauthorized, message: "token inválido"}
+    BadRequest:
+      description: El cuerpo o los parámetros no son válidos.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    SiteNotFound:
+      description: No existe ese sitio.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error: {code: site_not_found, message: "no existe el sitio pagina9"}
+    SlugTaken:
+      description: Ya hay un sitio con ese nombre.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error: {code: slug_taken, message: "ya existe un sitio con ese nombre"}
+    DeploymentNotFound:
+      description: No existe ese deploy.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example:
+            error: {code: deployment_not_found, message: "no existe el deploy 999"}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: |
+                Estable. Es lo que un cliente debe mirar; el `message` es para
+                humanos y puede cambiar entre versiones.
+              example: site_not_found
+            message:
+              type: string
+              description: Explicación legible. No promise formato estable.
+
+    Health:
+      type: object
+      properties:
+        status: {type: string, example: ok}
+        base: {type: string}
+
+    NewSite:
+      type: object
+      required: [slug]
+      properties:
+        slug:
+          type: string
+          pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+          example: pagina1
+        source_type:
+          type: string
+          enum: [gitea, upload]
+          default: gitea
+        source_url:
+          type: string
+          description: |
+            URL de clonación. Solo `https` (o `http` contra loopback, para pruebas).
+            Se rechazan `file://`, `ext::`, `fd::`, `git::` y las URLs con
+            credenciales embebidas.
+          example: https://gitea.example.com/OWNER/REPO.git
+        branch: {type: string, default: main, example: main}
+        subdir:
+          type: string
+          default: dist
+          description: |
+            Carpeta del repo que se publica. Sin build: lo que hay en esa carpeta es
+            lo que se sirve. Admite barras (`dist/pagina1`) pero no `..` ni rutas
+            absolutas.
+          example: dist
+        max_versions:
+          type: integer
+          default: 5
+          minimum: 1
+          description: |
+            Cuántas versiones se conservan en **disco**. Las más viejas se borran del
+            disco, pero siguen en el historial: el prune de metadatos (Task 13) es
+            quien las borra de la base.
+
+    Site:
+      type: object
+      properties:
+        slug: {type: string, example: pagina1}
+        url: {type: string, example: "https://sites.example.com/pagina1/"}
+        source_type: {type: string, example: gitea}
+        source_branch: {type: string, example: main}
+        subdir: {type: string, example: dist}
+        max_versions: {type: integer, example: 5}
+        created_at: {type: string, format: date-time}
+        current_version:
+          type: integer
+          nullable: true
+          description: La versión en servicio, o `null` si nunca se publicó.
+        last_status:
+          type: string
+          enum: ["", running, success, failed, cancelled]
+          description: Estado del último deploy. Vacío si no hubo ninguno.
+        private: {type: boolean, description: Si pide contraseña.}
+
+    Webhook:
+      type: object
+      properties:
+        url: {type: string, example: "https://sites.example.com/api/v1/sites/pagina1/webhook"}
+        secret:
+          type: string
+          description: |
+            Secreto del HMAC. **Se devuelve una sola vez**, al crear el sitio.
+          example: whsec_XXXX
+        nota: {type: string, example: "cópialo ahora: no se vuelve a mostrar"}
+
+    Kickoff:
+      type: object
+      properties:
+        deployment_id: {type: integer, format: int64, example: 42}
+        status: {type: string, example: running}
+        poll: {type: string, example: "/api/v1/deployments/42"}
+
+    Deployment:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        slug: {type: string, example: pagina1}
+        status: {type: string, enum: [running, success, failed, cancelled]}
+        trigger: {type: string, enum: [api, webhook, mcp, upload]}
+        commit_sha: {type: string, nullable: true, example: 64fe569f6bba8ddd31c47faa1fd9a3c75ca899c9}
+        commit_url: {type: string, nullable: true, description: Enlace web al commit.}
+        version: {type: integer, nullable: true, description: Versión publicada. `null` si falló.}
+        size_bytes: {type: integer, format: int64, nullable: true}
+        started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time, nullable: true}
+        duration_ms: {type: integer, format: int64, nullable: true}
+        error: {type: string, nullable: true, description: Por qué falló, si falló.}
+        actor:
+          type: string
+          description: |
+            Quién lo pidió: `admin`, `webhook` o el nombre del token. Vacío en los
+            deploys anteriores a la auditoría.
+
+    Version:
+      type: object
+      properties:
+        version: {type: integer, example: 3}
+        size_bytes: {type: integer, format: int64}
+        commit_sha: {type: string, nullable: true}
+        created_at: {type: string, format: date-time}
+        en_disco:
+          type: boolean
+          description: |
+            Si el directorio sigue existiendo. Puede ser `false` si la rotación lo
+            borró por `max_versions`.
+        es_actual: {type: boolean, description: Si es la que sirve `current`.}
+
+security:
+  - bearer: []

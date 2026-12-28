@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentSites — API</title>
+  <!--
+    Página de la API en HTML plano: sin JavaScript.
+
+    Sin JavaScript y con una CSP que lo prohíbe: una página que no ejecuta nada no
+    puede salir en blanco ni exponer un token.
+
+    Qué queda disponible sin JS:
+      · índice de operaciones, agrupado, con método y ruta
+      · esquemas, con sus campos y cuáles son obligatorios
+      · ejemplos de curl para lo que se puede llamar desde consola
+      · enlace al contrato en YAML
+
+    Generada por scripts/generar-docs-html.py desde el propio openapi.yaml, de
+    modo que no puede quedar desincronizada del contrato. El HTML que se sirve es
+    el resultado, no una plantilla.
+  -->
+  <link rel="stylesheet" href="/docs/static/docs.css">
+</head>
+<body>
+  <header class="cabecera">
+    <h1>AgentSites</h1>
+    <p class="sub">Despliegue de sitios estáticos desde Gitea, en
+       <code>sites.example.com/&lt;slug&gt;/</code>.</p>
+    <p class="sub">Autenticación: todos los endpoints piden
+       <code>Authorization: Bearer &lt;token&gt;</code>, salvo
+       <code>/</code>, <code>/healthz</code>, <code>/docs</code>,
+       <code>/openapi.yaml</code>, el webhook de cada sitio y la consulta interna
+       <code>/_acceso/{slug}</code>.</p>
+    <nav class="enlaces">
+      <a href="/openapi.yaml">Contrato (YAML)</a>
+      <a href="/healthz">Estado</a>
+    </nav>
+  </header>
+
+  <main id="api">
+{{CONTENIDO}}
+  </main>
+
+  <footer>
+    <p>Contrato OpenAPI 3.0.3 · generado desde
+       <a href="/openapi.yaml">openapi.yaml</a></p>
+  </footer>
+</body>
+</html>
