@@ -11,6 +11,7 @@
 - **Ligero:** unos 25 MB de RAM entre los dos contenedores, en reposo.
 - **Autocontenido:** SQLite incluido, sin base de datos externa ni paso de compilación.
 - **Rápido:** en un equipo local, publicar un sitio de 2 MB tomó alrededor de un segundo.
+- **[Skill para agentes](skill/SKILL.md):** les enseña a publicar, exponer por un túnel y apagar, pidiendo permiso.
 - **Un token por agente**, revocable, con caducidad y limitado a los sitios que elijas.
 - **Publicar sin compilar:** se sube una carpeta o un zip, o se despliega desde Gitea.
 - **Versiones:** cada publicación es un cambio atómico; si falla, sigue la anterior, y se puede volver atrás.
@@ -149,11 +150,27 @@ contenedor.
 
 ## 🤖 Skill para agentes
 
-[`skill/SKILL.md`](skill/SKILL.md) le enseña a un agente a publicar, exponer y apagar el servicio.
+Una skill es un archivo con instrucciones que el agente carga cuando la tarea lo pide.
+[`skill/SKILL.md`](skill/SKILL.md) le enseña a:
+
+| Paso | Qué hace el agente |
+|---|---|
+| 1 | Publica en el servidor que ya exista; no levanta otro |
+| 2 | Si no hay ninguno, pregunta antes de levantar uno temporal con Docker |
+| 3 | Pide permiso cada vez antes de exponerlo a internet |
+| 4 | Apaga el túnel al terminar y no borra sitios sin autorización |
+
+Después puedes pedirle, por ejemplo: «publica la carpeta `demo` y dame un enlace temporal».
+
+Para Claude Code, desde la carpeta del repositorio:
 
 ```bash
-mkdir -p ~/.claude/skills/agentsites && cp skill/SKILL.md ~/.claude/skills/agentsites/
+mkdir -p ~/.claude/skills/agentsites
+cp skill/SKILL.md ~/.claude/skills/agentsites/
 ```
+
+En otros agentes que lean skills o instrucciones en Markdown, copia ese archivo donde las
+busquen. Solo se ha escrito pensando en Claude Code y no se ha probado con otros.
 
 ## 🔌 Endpoints
 
