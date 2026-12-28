@@ -45,7 +45,7 @@ services:
     environment:
       AGENTSITES_ORIGEN_PERMITIDO: ${AGENTSITES_ORIGEN_PERMITIDO:-.*}
     ports:
-      - "127.0.0.1:8080:80"
+      - "${AGENTSITES_PUERTO:-127.0.0.1:8080}:80"
     volumes:
       - sites:/srv/sites:ro
       - caddy_data:/data

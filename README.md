@@ -97,6 +97,18 @@ Antes de exponerlo:
 - El límite de intentos confía en la IP que informa Cloudflare; con otro túnel se puede falsear.
 - Si un agente levanta el servidor, **tiene la clave de administrador**. Úsalo así solo para algo desechable.
 
+## 📦 En un servidor: Dokploy, Coolify u otro
+
+El mismo `docker-compose.yml` sirve como aplicación de tipo Compose desde tu repositorio:
+
+1. Define `AGENTSITES_API_TOKEN` y `AGENTSITES_BASE_URL` (tu dirección con `https`) en las variables de la plataforma.
+2. Asigna el dominio al servicio **`caddy`**, puerto **80**. El servicio `api` no lleva dominio.
+3. Si el puerto 8080 del servidor está ocupado, cambia `AGENTSITES_PUERTO`.
+
+Guías: [Dokploy](https://docs.dokploy.com/docs/core/docker-compose/domains) y
+[Coolify](https://coolify.io/docs/applications/builds/docker-compose). Este archivo se ha probado
+con Docker Compose en un equipo local; **no** en Dokploy ni en Coolify.
+
 ## 🔧 Configuración
 
 | Variable | Para qué | Por defecto |
@@ -209,6 +221,17 @@ docs/       ← diagramas (generados con Trama)
 ```
 
 ---
+
+## 🗺️ Pendiente
+
+Ideas anotadas, sin fecha. Se harán si alguien las necesita.
+
+- Script para publicar desde tu equipo sin Docker, con túnel (Linux primero).
+- Imágenes ya compiladas, para no construir al instalar.
+- Un solo ejecutable que también muestre los sitios.
+- Un origen por sitio, para aislarlos entre sí.
+- Aviso automático desde GitHub y GitLab.
+- Servidor MCP.
 
 ## ⚖️ Licencia
 
