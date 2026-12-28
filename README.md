@@ -4,7 +4,7 @@
 
 > Un servidor ligero y autocontenido para que tus agentes de IA publiquen sitios estáticos, sin entregarles las llaves.
 
-![Arquitectura: una persona, un agente o Gitea publican por la API, que crea una versión nueva; Caddy la sirve](docs/img/arquitectura.png)
+![Arquitectura: una persona, un agente o Gitea publican por la API, que crea una versión nueva; Caddy la sirve, con un túnel opcional para exponerla](docs/img/arquitectura.png)
 
 ## ✨ Qué incluye
 

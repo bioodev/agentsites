@@ -37,6 +37,10 @@ nodo version [servidor] Versión nueva
 nodo web [salida] Caddy
   detalle: público o con clave
   icono: monitor
+nodo tunel [salida] Túnel
+  detalle: opcional, sin puertos
+  icono: account-group
+  columna: 2
 
 agente -> api
   ruta: 1
@@ -44,9 +48,11 @@ gitea -> api
   ruta: 2
 api -> version
 version -> web
+web -> tunel
 
 leyenda: 1 | Zip: se extrae con límites
 leyenda: 2 | Gitea: clona y toma subdir
+cifra: 25 | MB de RAM | chart-box-outline
 cifra: 20 | versiones máx | tools
 cifra: 0 | builds | chart-box-outline
 limite: Solo sitios ya compilados | alert-circle-outline
