@@ -102,7 +102,17 @@ def token():
     return t
 
 
+def base_segura():
+    """AGENTSITES_BASE debe ser https; http solo hacia el propio equipo."""
+    partes = urllib.parse.urlsplit(BASE)
+    local = partes.hostname in ("localhost", "127.0.0.1", "::1")
+    if partes.scheme != "https" and not (partes.scheme == "http" and local):
+        sys.exit("AGENTSITES_BASE debe ser https (http solo para localhost)")
+    return partes
+
+
 def api(metodo, ruta, cuerpo=None, timeout=120):
+    base_segura()
     url = BASE + ruta
     datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
     req = urllib.request.Request(url, method=metodo, data=datos)
@@ -260,9 +270,7 @@ def asegurar_sitio(slug, subdir, fuente, versiones=None):
 
 def subir_zip(slug, zip_local):
     """POST multipart en streaming con http.client (no carga el zip en memoria)."""
-    partes = urllib.parse.urlsplit(BASE)
-    if partes.scheme != "https":
-        sys.exit("AGENTSITES_BASE debe ser https")
+    partes = base_segura()
     boundary = "----agentsites" + os.urandom(8).hex()
     cabecera = (
         f"--{boundary}\r\n"
@@ -271,9 +279,11 @@ def subir_zip(slug, zip_local):
     ).encode()
     pie = f"\r\n--{boundary}--\r\n".encode()
     tam = os.path.getsize(zip_local) + len(cabecera) + len(pie)
-    ctx = ssl.create_default_context()
-    conn = http.client.HTTPSConnection(partes.hostname, partes.port or 443,
-                                       timeout=600, context=ctx)
+    if partes.scheme == "http":  # solo el propio equipo, ver base_segura
+        conn = http.client.HTTPConnection(partes.hostname, partes.port or 80, timeout=600)
+    else:
+        conn = http.client.HTTPSConnection(partes.hostname, partes.port or 443,
+                                           timeout=600, context=ssl.create_default_context())
     try:
         conn.putrequest("POST", f"/api/v1/sites/{slug}/upload")
         conn.putheader("Authorization", "Bearer " + token())

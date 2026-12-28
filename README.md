@@ -27,38 +27,41 @@ Cada sitio se sirve en `/<nombre>/`. Publicar crea una versión nueva y mueve un
 | | Qué | Para qué |
 |---|---|---|
 | 🐳 | Docker con Compose | Levantar el servicio |
-| 🔑 | Un token de Gitea de solo lectura | Lo exige la configuración; se usa para clonar |
 | 🐍 | Python 3 | El comando `agentsites` |
-| 🌐 | Un proxy o túnel con HTTPS | Exponerlo fuera de tu red |
+| 🌐 | Un proxy o túnel con HTTPS | Solo para exponerlo fuera de tu equipo |
+| 🔑 | Un token de Gitea de solo lectura | Solo si publicas desde Gitea |
 
 ## 📥 Instalación
 
-Probado en Linux.
+Probado en Linux. Este ejemplo deja el servicio en `http://localhost:8080`:
 
 ```bash
-cp deploy/.env.example deploy/.env      # y completa los valores
-openssl rand -hex 32                    # para AGENTSITES_API_TOKEN
-docker network create edge
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+export AGENTSITES_API_TOKEN=$(openssl rand -hex 32)   # guárdalo: es el de administrador
+docker compose up -d --build
+curl http://localhost:8080/healthz
 ```
 
-Queda escuchando en el puerto 80. Para Dokploy está `docker-compose.dokploy.yml`.
-
-Instala el comando e indícale tu servidor:
+Instala el comando y publica:
 
 ```bash
 ln -s "$PWD/scripts/agentsites.py" ~/.local/bin/agentsites
-export AGENTSITES_BASE=https://sites.example.com
+export AGENTSITES_BASE=http://localhost:8080
+agentsites publicar mi-sitio ./carpeta
 ```
+
+Para exponerlo, pon delante un proxy o un túnel con HTTPS y define `AGENTSITES_BASE_URL`
+con la dirección pública. El comando solo acepta `http` hacia el propio equipo. Si ya tienes
+un proxy en Docker, parte de [`deploy/docker-compose.yml`](deploy/docker-compose.yml) y
+[`deploy/.env.example`](deploy/.env.example).
 
 ## 🔧 Configuración
 
 | Variable | Para qué | Por defecto |
 |---|---|---|
 | `AGENTSITES_API_TOKEN` | Token de administrador (32 caracteres o más) | Obligatoria |
-| `AGENTSITES_GITEA_TOKEN` | Clonar repos (`read:repository`) | Obligatoria con compose |
+| `AGENTSITES_GITEA_TOKEN` | Clonar repos (`read:repository`) | vacío |
 | `AGENTSITES_GITEA_WEB_URL` | Tu Gitea | `https://gitea.example.com` |
-| `AGENTSITES_BASE_URL` | Dirección pública | `https://sites.example.com` |
+| `AGENTSITES_BASE_URL` | Dirección pública | `http://localhost:8080` en el ejemplo |
 | `AGENTSITES_DENY` | Más patrones que no publicar; `!patrón` quita uno | vacío |
 | `AGENTSITES_ORIGEN_PERMITIDO` | Expresión regular sobre `X-Real-Ip`: quién puede llegar | todos |
 | `AGENTSITES_MAX_SITE_MB` | Cuota por sitio | `2048` |
@@ -81,6 +84,23 @@ agentsites token-crear mi-agente ./token-agente --sitios mi-sitio --dias 90
 ```
 
 El agente lo usa con `AGENTSITES_TOKEN_FILE=./token-agente`.
+
+### Sin dejar el token en un archivo
+
+Con el llavero del sistema (`secret-tool` en Linux):
+
+```bash
+secret-tool store --label="AgentSites mi-agente" service agentsites-agente user mi-agente < token-agente
+rm token-agente
+
+AGENTSITES_API_TOKEN="$(secret-tool lookup service agentsites-agente user mi-agente)" \
+  agentsites publicar mi-sitio ./carpeta
+```
+
+El comando también busca el token de administrador en el llavero (`service agentsites-admin`)
+cuando no hay variable ni archivo. **Un agente que corra con tu mismo usuario puede leer tu
+llavero**: para separarlos de verdad, ejecútalo con otro usuario, en otra máquina o en un
+contenedor.
 
 ![Accesos: el administrador puede todo, el agente publica sin administrar y el webhook solo redespliega su sitio](docs/img/accesos.png)
 

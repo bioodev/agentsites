@@ -1,0 +1,52 @@
+# Ejemplo mínimo: levanta AgentSites en http://localhost:8080.
+#
+#   AGENTSITES_API_TOKEN=$(openssl rand -hex 32) docker compose up -d --build
+#
+# Para exponerlo, pon delante un proxy o un túnel con HTTPS. Para publicarlo
+# detrás de un proxy que ya uses en Docker, ver deploy/docker-compose.yml.
+name: agentsites
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    # Arranca como root solo para ajustar permisos de los volúmenes.
+    user: "0:0"
+    stop_grace_period: 35s
+    environment:
+      AGENTSITES_API_TOKEN: ${AGENTSITES_API_TOKEN:?define AGENTSITES_API_TOKEN (openssl rand -hex 32)}
+      AGENTSITES_BASE_URL: ${AGENTSITES_BASE_URL:-http://localhost:8080}
+      # Solo si vas a publicar desde Gitea.
+      AGENTSITES_GITEA_TOKEN: ${AGENTSITES_GITEA_TOKEN:-}
+      AGENTSITES_GITEA_USER: ${AGENTSITES_GITEA_USER:-}
+      AGENTSITES_GITEA_WEB_URL: ${AGENTSITES_GITEA_WEB_URL:-https://gitea.example.com}
+    volumes:
+      - sites:/srv/sites
+      - data:/data
+    networks:
+      default:
+        aliases:
+          - agentsites-api
+
+  caddy:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.caddy
+    restart: unless-stopped
+    user: "0:0"
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - sites:/srv/sites:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+
+volumes:
+  sites:
+  data:
+  caddy_data:
+  caddy_config:
+  caddy_logs:
