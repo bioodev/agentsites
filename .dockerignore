@@ -2,7 +2,7 @@
 # contenedores los crean (con otro dueño), el usuario del host no puede leerlos y
 # el build fallaría con "permission denied".
 .git
-deploy/.env
+.env
 deploy/sites
 deploy/data
 deploy/caddy

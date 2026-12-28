@@ -2,8 +2,8 @@
 #
 #   AGENTSITES_API_TOKEN=$(openssl rand -hex 32) docker compose up -d --build
 #
-# Para exponerlo, pon delante un proxy o un túnel con HTTPS. Para publicarlo
-# detrás de un proxy que ya uses en Docker, ver deploy/docker-compose.yml.
+# Las variables se pueden dejar en un archivo .env (ver .env.example).
+# Para exponerlo, usa uno de los perfiles de túnel o tu propio proxy.
 name: agentsites
 
 services:
@@ -22,6 +22,12 @@ services:
       AGENTSITES_GITEA_TOKEN: ${AGENTSITES_GITEA_TOKEN:-}
       AGENTSITES_GITEA_USER: ${AGENTSITES_GITEA_USER:-}
       AGENTSITES_GITEA_WEB_URL: ${AGENTSITES_GITEA_WEB_URL:-https://gitea.example.com}
+      AGENTSITES_DOCS: ${AGENTSITES_DOCS:-false}
+      AGENTSITES_DENY: ${AGENTSITES_DENY:-}
+      AGENTSITES_MAX_UPLOAD_MB: ${AGENTSITES_MAX_UPLOAD_MB:-512}
+      AGENTSITES_MAX_SITE_MB: ${AGENTSITES_MAX_SITE_MB:-2048}
+      AGENTSITES_MAX_FILE_MB: ${AGENTSITES_MAX_FILE_MB:-20}
+      AGENTSITES_RETENTION: ${AGENTSITES_RETENTION:-2160h}
     volumes:
       - sites:/srv/sites
       - data:/data
@@ -36,6 +42,8 @@ services:
       dockerfile: deploy/Dockerfile.caddy
     restart: unless-stopped
     user: "0:0"
+    environment:
+      AGENTSITES_ORIGEN_PERMITIDO: ${AGENTSITES_ORIGEN_PERMITIDO:-.*}
     ports:
       - "127.0.0.1:8080:80"
     volumes:

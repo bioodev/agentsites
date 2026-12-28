@@ -54,9 +54,8 @@ agentsites publicar mi-sitio ./carpeta
 ```
 
 Para exponerlo, pon delante un proxy o un túnel con HTTPS y define `AGENTSITES_BASE_URL`
-con la dirección pública. El comando solo acepta `http` hacia el propio equipo. Si ya tienes
-un proxy en Docker, parte de [`deploy/docker-compose.yml`](deploy/docker-compose.yml) y
-[`deploy/.env.example`](deploy/.env.example).
+con la dirección pública. El comando solo acepta `http` hacia el propio equipo. Las variables
+se pueden dejar en un archivo `.env`; ver [`.env.example`](.env.example).
 
 ## 🌎 Exponerlo con un túnel
 
@@ -201,7 +200,7 @@ Las pruebas `*_adversario_test.go` intentan romper el acceso, el webhook y la pu
 ## 🗂️ Estructura
 
 ```text
-cmd/        ← el servicio y un validador de compose
+cmd/        ← el servicio
 internal/   ← API, acceso, publicación, Gitea y base de datos
 deploy/     ← Dockerfiles, Caddyfile y compose
 scripts/    ← comando agentsites y pruebas

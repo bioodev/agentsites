@@ -57,11 +57,11 @@ fi
 pass "redes y directorios listos"
 
 echo
-echo "== 1. el compose de producción es válido (validador propio, sin plugin) =="
-if go run "$RAIZ/cmd/validador" "$DEPLOY/docker-compose.yml" 2>&1 | grep -q "todo correcto"; then
-  pass "compose de producción validado"
+echo "== 1. el compose de ejemplo es válido (docker compose) =="
+if AGENTSITES_API_TOKEN=x docker compose -f "$RAIZ/docker-compose.yml" --profile tunel --profile tunel-propio config -q; then
+  pass "docker-compose.yml válido"
 else
-  fail "validador" "$(go run "$RAIZ/cmd/validador" "$DEPLOY/docker-compose.yml" 2>&1 | tail -5)"
+  fail "compose" "docker compose config lo rechazó"
 fi
 
 echo
