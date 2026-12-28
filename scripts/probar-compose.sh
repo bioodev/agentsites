@@ -129,6 +129,7 @@ docker run -d --name lab-api --user 0:0 --network lab_interna --network-alias ag
   agentsites:lab >/dev/null
 
 docker run -d --name lab-caddy --user 0:0 --network lab_edge -p "$PUERTO:8080" \
+  -e AGENTSITES_TRAS_CLOUDFLARE=si \
   -e AGENTSITES_ORIGEN_PERMITIDO='^10\.0\.1\.([2-9]|[1-9][0-9]+)$' \
   --memory 256m \
   -v "$LAB/sites:/srv/sites:ro" \

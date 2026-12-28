@@ -35,6 +35,7 @@ No escribas el token en el chat, en archivos del proyecto ni en los registros.
 la carpeta no tenga datos privados.
 
 ```bash
+export AGENTSITES_TRAS_CLOUDFLARE=si
 docker compose --profile tunel up -d
 docker compose logs tunel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
 ```

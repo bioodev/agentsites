@@ -39,8 +39,6 @@
 # así que ninguna ruta con ".." o "/" entra por aquí.
 #
 # ------------------------------------------------------------------------------
-# EL EMAIL
-# ------------------------------------------------------------------------------
 # Email de registro en ACME, que es para los avisos de caducidad del certificado.
 # Fijo a propósito, y no desde una variable de entorno. Medido con las tres formas
 # que parecían razonables, contra los tres estados posibles de la variable:
@@ -54,10 +52,6 @@
 # vacía", que es exactamente lo que produce `${ACME_EMAIL:-}` en el compose, y el
 # síntoma es Caddy en bucle de reinicio con "wrong argument count or unexpected line
 # ending after 'email'": un argumento vacío no es sintaxis válida.
-{
-	email admin@example.com
-}
-
 # http:// y no https:// a propósito: el TLS lo termina Cloudflare (ver cabecera).
 #
 # El selector NO ata el bloque a un hostname, y eso es deliberado. Si fuera
@@ -67,7 +61,15 @@
 # Cloudflare con 0 bytes, que se lee como "funciona" y no prueba nada (medido).
 # Un selector vacio significa "cualquier host", y la redireccion a https y el
 # certificado los pone el proxy de delante.
-:80 {
+# Sin AGENTSITES_DOMINIO se sirve http en el puerto 80, para ir detrás de un túnel
+# o un proxy. Con un dominio, Caddy pide el certificado y sirve https él mismo.
+{$AGENTSITES_DOMINIO::80} {
+	# CF-Connecting-IP decide el límite de intentos. Solo se cree si de verdad hay
+	# un Cloudflare delante; si no, cualquiera podría inventarla. request_header se
+	# aplica antes que los handle, así que llega también a la API.
+	@sin_cloudflare expression `"{$AGENTSITES_TRAS_CLOUDFLARE:no}" != "si"`
+	request_header @sin_cloudflare CF-Connecting-IP {remote_host}
+
 	# Origen permitido. El proxy delantero pone X-Real-Ip con la IP de quien se
 	# conecta a él; con AGENTSITES_ORIGEN_PERMITIDO (expresión regular) solo se
 	# atiende, por ejemplo, al túnel. Sin la cabecera la petición viene de dentro

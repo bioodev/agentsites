@@ -44,8 +44,13 @@ services:
     user: "0:0"
     environment:
       AGENTSITES_ORIGEN_PERMITIDO: ${AGENTSITES_ORIGEN_PERMITIDO:-.*}
+      # Un dominio hace que Caddy sirva https; ":80" es solo http.
+      AGENTSITES_DOMINIO: ${AGENTSITES_DOMINIO:-:80}
+      # "si" solo cuando haya un Cloudflare delante (túnel o proxy).
+      AGENTSITES_TRAS_CLOUDFLARE: ${AGENTSITES_TRAS_CLOUDFLARE:-no}
     ports:
       - "${AGENTSITES_PUERTO:-127.0.0.1:8080}:80"
+      - "${AGENTSITES_PUERTO_TLS:-127.0.0.1:8443}:443"
     volumes:
       - sites:/srv/sites:ro
       - caddy_data:/data

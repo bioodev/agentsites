@@ -9,6 +9,9 @@
 # dé verde y producción dé 404.
 
 :8080 {
+	@sin_cloudflare expression `"{$AGENTSITES_TRAS_CLOUDFLARE:no}" != "si"`
+	request_header @sin_cloudflare CF-Connecting-IP {remote_host}
+
 	# Origen permitido. El proxy delantero pone X-Real-Ip con la IP de quien se
 	# conecta a él; con AGENTSITES_ORIGEN_PERMITIDO (expresión regular) solo se
 	# atiende, por ejemplo, al túnel. Sin la cabecera la petición viene de dentro

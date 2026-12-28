@@ -32,7 +32,7 @@ Cada sitio se sirve en `/<nombre>/`. Publicar crea una versión nueva y mueve un
 |---|---|---|
 | 🐳 | Docker con Compose | Levantar el servicio |
 | 🐍 | Python 3 | El comando `agentsites` |
-| 🌐 | Un proxy o túnel con HTTPS | Solo para exponerlo fuera de tu equipo |
+| 🌐 | Un túnel, un proxy o un dominio propio | Solo para exponerlo fuera de tu equipo |
 | 🔑 | Un token de Gitea de solo lectura | Solo si publicas desde Gitea |
 
 ## 📥 Instalación
@@ -64,6 +64,7 @@ Un túnel le da una dirección pública sin abrir puertos ni configurar el route
 **Dirección al azar, para mostrar algo un rato.** No pide cuenta ni clave:
 
 ```bash
+export AGENTSITES_TRAS_CLOUDFLARE=si
 docker compose --profile tunel up -d
 docker compose logs tunel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
 ```
@@ -82,6 +83,7 @@ garantizan disponibilidad, cambian de dirección cada vez y admiten hasta 200 pe
 servicio, y entrega solo el **token de ese túnel**:
 
 ```bash
+export AGENTSITES_TRAS_CLOUDFLARE=si
 export TUNNEL_TOKEN=...          # no uses un token de la API con permiso sobre tu DNS
 export AGENTSITES_BASE_URL=https://sitios.tudominio.com
 docker compose --profile tunel-propio up -d
@@ -94,8 +96,30 @@ Antes de exponerlo:
 
 - Los sitios son **públicos**: una dirección al azar no es un secreto. Usa `agentsites privado` si hace falta.
 - La administración también queda accesible, protegida por el token.
-- El límite de intentos confía en la IP que informa Cloudflare; con otro túnel se puede falsear.
+- Sin `AGENTSITES_TRAS_CLOUDFLARE=si`, el límite de intentos cuenta la IP de quien se conecta a
+  Caddy: detrás de otro proxy o túnel, todos los visitantes comparten el mismo contador.
 - Si un agente levanta el servidor, **tiene la clave de administrador**. Úsalo así solo para algo desechable.
+
+## 🔒 HTTPS
+
+| Cómo lo expones | Quién pone el certificado | Qué definir |
+|---|---|---|
+| Túnel de Cloudflare | Cloudflare | `AGENTSITES_TRAS_CLOUDFLARE=si` |
+| Proxy con Cloudflare delante | Cloudflare | `AGENTSITES_TRAS_CLOUDFLARE=si` |
+| Otro proxy (Traefik, el de tu plataforma) | El proxy | Nada |
+| Directo a internet | Caddy, automático | Dominio y puertos |
+
+Directo a internet, con el dominio apuntando a tu servidor y los puertos 80 y 443 abiertos:
+
+```bash
+export AGENTSITES_DOMINIO=sitios.tudominio.com
+export AGENTSITES_BASE_URL=https://sitios.tudominio.com
+export AGENTSITES_PUERTO=80 AGENTSITES_PUERTO_TLS=443
+docker compose up -d --build
+```
+
+Caddy [obtiene y renueva el certificado](https://caddyserver.com/docs/automatic-https). Se ha
+probado con `localhost` y un certificado propio; la emisión de un certificado público no.
 
 ## 📦 En un servidor: Dokploy, Coolify u otro
 
@@ -118,6 +142,9 @@ con Docker Compose en un equipo local; **no** en Dokploy ni en Coolify.
 | `AGENTSITES_GITEA_WEB_URL` | Tu Gitea | `https://gitea.example.com` |
 | `AGENTSITES_BASE_URL` | Dirección pública | `http://localhost:8080` en el ejemplo |
 | `AGENTSITES_DENY` | Más patrones que no publicar; `!patrón` quita uno | vacío |
+| `AGENTSITES_DOMINIO` | Con un dominio, Caddy sirve `https` | `:80` |
+| `AGENTSITES_TRAS_CLOUDFLARE` | `si` para creer la IP que informa Cloudflare | `no` |
+| `AGENTSITES_PUERTO`, `AGENTSITES_PUERTO_TLS` | Dónde escucha en tu equipo | `127.0.0.1:8080` y `:8443` |
 | `AGENTSITES_ORIGEN_PERMITIDO` | Expresión regular sobre `X-Real-Ip`: quién puede llegar | todos |
 | `AGENTSITES_MAX_SITE_MB` | Cuota por sitio | `2048` |
 | `AGENTSITES_MAX_FILE_MB` | Cuota por archivo | `20` |
@@ -194,6 +221,7 @@ El contrato completo está en [`internal/httpapi/openapi.yaml`](internal/httpapi
 go test ./...
 python3 -m unittest discover -s scripts -p 'test_*.py'
 ./scripts/probar-compose.sh        # levanta un laboratorio con Docker
+./scripts/probar-ejemplo.sh        # https e IP del docker-compose.yml
 ```
 
 Las pruebas `*_adversario_test.go` intentan romper el acceso, el webhook y la publicación.
@@ -204,7 +232,8 @@ Las pruebas `*_adversario_test.go` intentan romper el acceso, el webhook y la pu
   dominio, incluso uno privado que el visitante ya abrió. No publiques contenido sensible junto a
   contenido que no controlas.
 - El webhook automático solo entiende a Gitea; desde otra plataforma, su CI puede subir un zip.
-- El límite de intentos confía en la IP que informa Cloudflare.
+- El límite de intentos usa la IP de quien se conecta a Caddy; la de Cloudflare, solo con
+  `AGENTSITES_TRAS_CLOUDFLARE=si`.
 - Un token de agente sin límite de sitios puede publicar en cualquiera.
 - Solo sitios ya compilados; los symlinks no se publican.
 - No tiene panel web ni servidor MCP.
