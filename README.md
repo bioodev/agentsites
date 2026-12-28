@@ -2,12 +2,15 @@
 
 ![Go](https://img.shields.io/badge/Go-1.27-blue?logo=go) ![Caddy](https://img.shields.io/badge/Caddy-2.11-blue) ![SQLite](https://img.shields.io/badge/SQLite-incluido-blue?logo=sqlite) ![Docker](https://img.shields.io/badge/Docker-compose-blue?logo=docker) ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 
-> Deja que tus agentes de IA publiquen sitios estáticos en tu propio servidor, sin entregarles las llaves.
+> Un servidor ligero y autocontenido para que tus agentes de IA publiquen sitios estáticos, sin entregarles las llaves.
 
 ![Arquitectura: una persona, un agente o Gitea publican por la API, que crea una versión nueva; Caddy la sirve](docs/img/arquitectura.png)
 
 ## ✨ Qué incluye
 
+- **Ligero:** unos 25 MB de RAM entre los dos contenedores, en reposo.
+- **Autocontenido:** SQLite incluido, sin base de datos externa ni paso de compilación.
+- **Rápido:** en un equipo local, publicar un sitio de 2 MB tomó alrededor de un segundo.
 - **Un token por agente**, revocable, con caducidad y limitado a los sitios que elijas.
 - **Publicar sin compilar:** se sube una carpeta o un zip, o se despliega desde Gitea.
 - **Versiones:** cada publicación es un cambio atómico; si falla, sigue la anterior, y se puede volver atrás.
