@@ -1,6 +1,6 @@
 # 🛰️ AgentSites
 
-![Go](https://img.shields.io/badge/Go-1.27-blue?logo=go) ![Caddy](https://img.shields.io/badge/Caddy-2.11-blue) ![SQLite](https://img.shields.io/badge/SQLite-incluido-blue?logo=sqlite) ![Docker](https://img.shields.io/badge/Docker-compose-blue?logo=docker) ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
+![Go](https://img.shields.io/badge/Go-1.27-blue?logo=go) ![Caddy](https://img.shields.io/badge/Caddy-2.11-blue) ![SQLite](https://img.shields.io/badge/SQLite-incluido-blue?logo=sqlite) ![Docker](https://img.shields.io/badge/Docker-compose-blue?logo=docker) ![Licencia](https://img.shields.io/badge/licencia-AGPL--3.0-blue)
 
 > Un servidor ligero y autocontenido para que tus agentes de IA publiquen sitios estáticos, sin entregarles las llaves.
 
@@ -264,7 +264,9 @@ Ideas anotadas, sin fecha. Se harán si alguien las necesita.
 
 ## ⚖️ Licencia
 
-[MIT](LICENSE). Usa [Caddy](https://caddyserver.com) y [SQLite](https://sqlite.org).
+[AGPL-3.0-or-later](LICENSE): puedes usarlo, modificarlo y autoalojarlo libremente; si lo ofreces a terceros por red debes publicar el código de tu versión. Para usos cerrados hay licencia comercial: ver [COMMERCIAL.md](COMMERCIAL.md). Contribuciones: [CONTRIBUTING.md](CONTRIBUTING.md). Las versiones anteriores al 2026-12-31 siguen bajo MIT.
+
+Usa [Caddy](https://caddyserver.com) y [SQLite](https://sqlite.org); atribuciones en [NOTICE](NOTICE).
 
 ## 👤 Autoría
 

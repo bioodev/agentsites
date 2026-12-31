@@ -1,0 +1,13 @@
+AgentSites
+Copyright (c) 2026 Enrique Fernández Mora (https://github.com/bioodev)
+
+Distribuido bajo la GNU Affero General Public License v3.0 o posterior (ver LICENSE).
+También hay licencias comerciales disponibles (ver COMMERCIAL.md).
+
+Las versiones publicadas antes de 2026-12-31 se distribuyeron bajo licencia MIT y siguen
+disponibles bajo esa licencia.
+
+Software de terceros:
+- Caddy (https://caddyserver.com), Apache License 2.0 — se usa como proceso aparte (proxy y TLS).
+- SQLite vía modernc.org/sqlite, BSD-3-Clause.
+- golang.org/x/crypto, BSD-3-Clause. gopkg.in/yaml.v3, MIT y Apache-2.0.
