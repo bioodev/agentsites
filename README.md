@@ -256,7 +256,11 @@ docs/       ← diagramas (generados con Trama)
 Ideas anotadas, sin fecha. Se harán si alguien las necesita.
 
 - Script para publicar desde tu equipo sin Docker, con túnel (Linux primero).
-- Imágenes ya compiladas, para no construir al instalar.
+- Imágenes ya compiladas en GHCR, publicadas por un workflow con cada tag, para no construir al
+  instalar; junto con CI (`go vet`, pruebas y `govulncheck`).
+- Comando `agentsites` en Go (hoy es un script de Python): subcomandos en el mismo binario,
+  releases para Linux, macOS y Windows, e instalador con `curl` que también instale la skill.
+  Debe conservar nombres, flags y mensajes, porque la skill depende de ellos.
 - Un solo ejecutable que también muestre los sitios.
 - Un origen por sitio, para aislarlos entre sí.
 - Aviso automático desde GitHub y GitLab.
