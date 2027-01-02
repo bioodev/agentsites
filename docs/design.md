@@ -120,13 +120,13 @@ de 8 px. Los diagramas en horizontal no se leen en un móvil sin ampliar.
 
 Rectángulos macizos y trazos rectos; radio de 4 a 8 px.
 
-El logo es una llave cuyo ojo es una ventana: la llave del sitio la tienes tú. «Agent» va en el color
-del texto y «Sites» en el acento.
+El logo son ventanas apiladas, las versiones de un sitio: la actual es maciza y lleva el puntero; las
+anteriores quedan en filo. «Agent» va en el color del texto y «Sites» en el acento.
 
 - [logo.svg](assets/logo.svg) sobre fondo claro y [logo-dark.svg](assets/logo-dark.svg) sobre oscuro.
 - [logo-card.svg](assets/logo-card.svg), con fondo propio, en el README.
 - [logo-mark.svg](assets/logo-mark.svg), el símbolo solo.
-- [favicon.svg](assets/favicon.svg), simplificado (sin los puntos de la barra) y ajustado a 16 px.
+- [favicon.svg](assets/favicon.svg), simplificado (sin puntero y con una sola versión anterior) y ajustado a 16 px.
 
 Iconos de interfaz: Phosphor, si algún día hacen falta. Los de los diagramas son los de Trama.
 
