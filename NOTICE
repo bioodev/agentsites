@@ -11,3 +11,5 @@ Software de terceros:
 - Caddy (https://caddyserver.com), Apache License 2.0 — se usa como proceso aparte (proxy y TLS).
 - SQLite vía modernc.org/sqlite, BSD-3-Clause.
 - golang.org/x/crypto, BSD-3-Clause. gopkg.in/yaml.v3, MIT y Apache-2.0.
+- Fuentes de los diagramas (docs/tema/fonts): Ubuntu Sans Mono, Ubuntu Font Licence 1.0 (convertida
+  a woff2 y renombrada como derivada), y Carlito, SIL OFL 1.1. No forman parte del binario.

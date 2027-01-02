@@ -3,33 +3,33 @@
    binario. */
 
 :root {
-  --fondo: #fbfbfa;
+  --fondo: #F5F8F5;
   --papel: #ffffff;
-  --tinta: #1c1b19;
-  --tenue: #6b6862;
-  --linea: #e2e0dc;
-  --codigo: #f4f2ef;
-  --acento: #2f6f4f;
-  --get: #2f6f4f;
+  --tinta: #12231A;
+  --tenue: #4C6155;
+  --linea: #d5e0d9;
+  --codigo: #e9f0eb;
+  --acento: #17704A;
+  --get: #17704A;
   --post: #2b5fa8;
-  --put: #8a5a1e;
-  --patch: #8a5a1e;
+  --put: #8A500A;
+  --patch: #8A500A;
   --delete: #a83232;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fondo: #16171a;
-    --papel: #1d1f23;
-    --tinta: #e8e6e3;
-    --tenue: #9b978f;
-    --linea: #2e3136;
-    --codigo: #24272c;
-    --acento: #6fbf95;
-    --get: #6fbf95;
+    --fondo: #0E1512;
+    --papel: #151e1a;
+    --tinta: #E9F2EC;
+    --tenue: #9DB3A6;
+    --linea: #2a3a32;
+    --codigo: #1b2721;
+    --acento: #4CCB8F;
+    --get: #4CCB8F;
     --post: #7aa9e6;
-    --put: #d9a45e;
-    --patch: #d9a45e;
+    --put: #E0A04A;
+    --patch: #E0A04A;
     --delete: #e08585;
   }
 }
@@ -41,7 +41,7 @@ body {
   padding: 0 1.25rem 4rem;
   background: var(--fondo);
   color: var(--tinta);
-  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+  font: 17px/1.6 Carlito, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
         "Helvetica Neue", sans-serif;
   -webkit-text-size-adjust: 100%;
 }
@@ -50,12 +50,20 @@ body {
 
 .cabecera { padding: 2.5rem 0 1.5rem; border-bottom: 1px solid var(--linea); }
 
+h1, h2, h3 { font-family: "Ubuntu Sans Mono", ui-monospace, monospace; }
+
 h1 {
   margin: 0 0 .35rem;
   font-size: 1.9rem;
   font-weight: 650;
   letter-spacing: -.015em;
 }
+
+/* La marca, en línea: la CSP no obliga a servir ningún archivo más. */
+.marca { display: block; height: 2.6rem; max-width: 100%; }
+.marca-a { fill: var(--acento); }
+.marca-t { fill: var(--tinta); }
+.marca-f { fill: var(--fondo); }
 
 h2 {
   margin: 2.75rem 0 .75rem;
@@ -73,7 +81,7 @@ p { margin: .5rem 0; }
 .nota { font-size: .88rem; }
 
 code {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-family: "Ubuntu Sans Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   font-size: .88em;
   background: var(--codigo);
   padding: .1em .35em;
@@ -110,9 +118,9 @@ table { width: 100%; border-collapse: collapse; margin: .75rem 0 1rem; }
 /* El método, con su color. Es lo primero que se lee de una fila. */
 .m {
   display: inline-block; min-width: 3.6rem; text-align: center;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: "Ubuntu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: .74rem; font-weight: 700; letter-spacing: .03em;
-  padding: .12rem .4rem; border-radius: 4px; color: #fff;
+  padding: .12rem .4rem; border-radius: 4px; color: var(--fondo);
 }
 .m-get { background: var(--get); }
 .m-post { background: var(--post); }

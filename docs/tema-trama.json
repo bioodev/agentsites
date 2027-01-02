@@ -1,0 +1,20 @@
+{
+  "label": "AgentSites",
+  "paper": "#F5F8F5",
+  "ink": "#12231A",
+  "accent": "#17704A",
+  "grey": "#4C6155",
+  "line": "#87998E",
+  "routes": ["#17704A", "#B4690E", "#12231A"],
+  "zones": ["#4C6155", "#12231A", "#17704A"],
+  "fonts": {
+    "title": "tema/fonts/UbuntuSansMono-derivative-AgentSites.woff2",
+    "body": [
+      { "file": "tema/fonts/Carlito-Regular.woff2", "weight": "200 500" },
+      { "file": "tema/fonts/Carlito-Bold.woff2", "weight": "501 800" }
+    ],
+    "mono": "tema/fonts/UbuntuSansMono-derivative-AgentSites.woff2"
+  },
+  "logo": "assets/logo.svg",
+  "mark": "assets/logo-mark.svg"
+}
